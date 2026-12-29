@@ -2,6 +2,7 @@ const express = require('express');
 const authRoutes = require('./routes/auth');
 const doctorRoutes = require('./routes/doctors');
 const patientRoutes = require('./routes/patients');
+const appointmentRoutes = require('./routes/appointments');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
 
 const app = express();
@@ -12,6 +13,7 @@ app.get('/health', (req, res) => res.json({ status: 'ok' }));
 app.use('/auth', authRoutes);
 app.use('/doctors', doctorRoutes);
 app.use('/patients', patientRoutes);
+app.use('/appointments', appointmentRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
