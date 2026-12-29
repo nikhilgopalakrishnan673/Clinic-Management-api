@@ -3,6 +3,7 @@ const { z } = require('zod');
 const pool = require('../config/db');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { validate, id, idParams } = require('../middleware/validate');
+const { notifyAppointment } = require('../services/email');
 const { AppError } = require('../utils/errors');
 
 const createSchema = z.object({
@@ -45,6 +46,8 @@ router.post('/', requireRole('PATIENT'), validate({ body: createSchema }), async
     'INSERT INTO appointments (patient_id, doctor_id, appointment_date, reason) VALUES (?, ?, ?, ?)',
     [req.user.id, doctorId, appointmentDate, reason],
   );
+  // Not awaited: the client should not wait on the mail server.
+  notifyAppointment(result.insertId, 'REQUESTED');
   res.status(201).json(await findAppointment(result.insertId));
 });
 
@@ -82,6 +85,7 @@ router.patch(
       throw new AppError(409, 'Add doctor notes before marking the appointment completed');
     }
 
+    notifyAppointment(appointmentId, status);
     res.json(appointment);
   },
 );
