@@ -1,0 +1,231 @@
+openapi: 3.0.3
+info:
+  title: Clinic Management API
+  version: 1.0.0
+  description: Log in via /auth/login, then click Authorize and paste the token.
+servers:
+  - url: /
+security:
+  - bearerAuth: []
+tags:
+  - name: Auth
+  - name: Patients and doctors
+  - name: Appointments
+  - name: Notes
+  - name: Reports
+paths:
+  /health:
+    get:
+      summary: Health check
+      security: []
+      responses:
+        '200': { description: Server is running }
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a patient or a doctor
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, role]
+              properties:
+                name: { type: string, example: Asha Rao }
+                email: { type: string, format: email, example: asha@example.com }
+                password: { type: string, minLength: 8, example: Passw0rd123 }
+                role: { type: string, enum: [PATIENT, DOCTOR] }
+                specialization: { type: string, description: Required for doctors, example: Cardiology }
+      responses:
+        '201': { description: Account created }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { description: Email already registered }
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Log in and get a token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email, example: asha@example.com }
+                password: { type: string, example: Passw0rd123 }
+      responses:
+        '200': { description: Token and user }
+        '401': { description: Invalid email or password }
+  /doctors:
+    get:
+      tags: [Patients and doctors]
+      summary: Search doctors by specialization
+      parameters:
+        - { name: specialization, in: query, schema: { type: string } }
+      responses:
+        '200': { description: List of doctors }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /patients/me:
+    get:
+      tags: [Patients and doctors]
+      summary: View own health profile (patient)
+      responses:
+        '200': { description: Profile }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    patch:
+      tags: [Patients and doctors]
+      summary: Update own health profile (patient)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                dateOfBirth: { type: string, format: date, nullable: true, example: '1995-04-12' }
+                bloodGroup: { type: string, nullable: true, enum: [A+, A-, B+, B-, AB+, AB-, O+, O-] }
+                allergies: { type: string, nullable: true, example: Penicillin }
+      responses:
+        '200': { description: Updated profile }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /patients/{id}:
+    get:
+      tags: [Patients and doctors]
+      summary: View a patient's profile (doctor with an accepted or completed appointment)
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200': { description: Profile }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /appointments:
+    post:
+      tags: [Appointments]
+      summary: Request an appointment (patient)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [doctorId, appointmentDate, reason]
+              properties:
+                doctorId: { type: integer, example: 2 }
+                appointmentDate: { type: string, format: date-time, example: '2030-05-20T10:30:00+05:30' }
+                reason: { type: string, example: Chest pain }
+      responses:
+        '201': { description: Appointment with status REQUESTED; doctor is emailed }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { description: Doctor not found }
+    get:
+      tags: [Appointments]
+      summary: List the logged-in user's appointments
+      responses:
+        '200': { description: List of appointments }
+  /appointments/{id}/status:
+    patch:
+      tags: [Appointments]
+      summary: Accept, reject or complete (assigned doctor)
+      description: REQUESTED to ACCEPTED or REJECTED. ACCEPTED to COMPLETED, only after notes are added.
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [ACCEPTED, REJECTED, COMPLETED] }
+      responses:
+        '200': { description: Updated appointment }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Transition not allowed, or notes missing }
+  /appointments/{id}/notes:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    post:
+      tags: [Notes]
+      summary: Add a note (assigned doctor, ACCEPTED appointment)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [note]
+              properties:
+                note: { type: string, example: Blood pressure normal. Review in two weeks. }
+      responses:
+        '201': { description: Note added }
+        '409': { description: Appointment is not ACCEPTED }
+    get:
+      tags: [Notes]
+      summary: Read notes (the patient or assigned doctor)
+      responses:
+        '200': { description: List of notes }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /reports:
+    post:
+      tags: [Reports]
+      summary: Upload one report (patient)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [title, file]
+              properties:
+                title: { type: string, example: Blood test }
+                file: { type: string, format: binary, description: 'PDF, JPG/JPEG or PNG, max 5 MB' }
+      responses:
+        '201': { description: Report saved }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '413': { description: File larger than 5 MB }
+    get:
+      tags: [Reports]
+      summary: List reports
+      parameters:
+        - { name: patientId, in: query, description: Required for doctors, schema: { type: integer } }
+      responses:
+        '200': { description: List of reports }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /reports/{id}/download:
+    get:
+      tags: [Reports]
+      summary: Download a report (owner, or doctor with access)
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200':
+          description: The file
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /reports/{id}:
+    delete:
+      tags: [Reports]
+      summary: Delete own report and its stored file (patient)
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/NotFound' }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: integer } }
+  responses:
+    BadRequest: { description: Validation failed }
+    Unauthorized: { description: Missing or invalid token }
+    Forbidden: { description: Not allowed }
+    NotFound: { description: Not found }

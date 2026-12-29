@@ -1,4 +1,8 @@
+const fs = require('node:fs');
+const path = require('node:path');
 const express = require('express');
+const swaggerUi = require('swagger-ui-express');
+const YAML = require('yaml');
 const authRoutes = require('./routes/auth');
 const doctorRoutes = require('./routes/doctors');
 const patientRoutes = require('./routes/patients');
@@ -10,6 +14,9 @@ const { notFound, errorHandler } = require('./middleware/errorHandler');
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '100kb' }));
+
+const spec = YAML.parse(fs.readFileSync(path.join(__dirname, '../swagger.yaml'), 'utf8'));
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(spec));
 
 app.get('/health', (req, res) => res.json({ status: 'ok' }));
 app.use('/auth', authRoutes);
